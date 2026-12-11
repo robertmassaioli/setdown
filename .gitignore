@@ -12,3 +12,7 @@
 # Output directories
 /output
 examples/*/output
+
+# Local Claude workspace and scratch notes
+/.claude/
+/Scratch.md
