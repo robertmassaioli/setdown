@@ -258,6 +258,43 @@ Run the three test suites — unit, property-based, and golden — with:
 stack test
 ```
 
+Run the Criterion benchmarks with:
+
+```shell
+stack bench setdown:bench:setdown-benchmarks
+```
+
+The benchmark groups cover sorted set operations at several sizes and overlap rates, input sorting
+and de-duplication (including multi-file sorting), and evaluation of independent and shared
+definition graphs. File fixtures are generated in temporary directories; no large fixture files
+are checked in. Criterion's `--match` option can select a smaller group, for example:
+
+```shell
+stack bench setdown:bench:setdown-benchmarks --benchmark-arguments='--time-limit 1 --match prefix "set-operations/1000-lines"'
+```
+
+Save machine-readable results for later comparison by adding Criterion's `--json` option:
+
+```shell
+stack bench setdown:bench:setdown-benchmarks --benchmark-arguments='--time-limit 1 --json /tmp/setdown-benchmarks.json'
+```
+
+Record the compiler, Stack resolver, OS, CPU, and benchmark parameters with each result; timings
+from different machines are not directly comparable.
+
+For an end-to-end executable measurement, first build setdown and then run:
+
+```shell
+stack build setdown
+python3 scripts/benchmark-cli.py
+```
+
+The script generates two deterministic input files, runs five definitions, and reports elapsed
+wall-clock time and input/output sizes. Its default command uses `stack exec`, so the measurement
+includes Stack's process-launch overhead. Pass `--executable PATH` to time a built executable
+directly, or `--keep-fixtures` to retain the generated files. Benchmark results are informational;
+they are not part of the pull-request correctness gate.
+
 The same build-and-test steps run in CI on every push and pull request; see
 [`.github/workflows`](.github/workflows).
 

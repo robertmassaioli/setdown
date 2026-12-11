@@ -3,6 +3,11 @@
 **Date:** 2026-12-11
 **Related:** `src/PerformOperations.hs`, `src/ExternalSort.hs`, and the existing test suites
 
+**Status:** Implemented. `setdown.cabal` now defines a Criterion benchmark component. It measures
+the pure set operations, file sorting/de-duplication, and in-process evaluation of several
+definition graph shapes. `scripts/benchmark-cli.py` measures a generated end-to-end CLI workload.
+The benchmark instructions are in the README. Benchmarks are not run as part of pull-request CI.
+
 ## Problem
 
 Setdown has unit, property-based, and golden tests, but no benchmark component or performance
@@ -105,10 +110,12 @@ numbers directly with in-process Criterion measurements.
 - Checking in large generated input files.
 - Optimizing a code path before the benchmark demonstrates that it matters.
 
-## Open implementation choices
+## Implementation notes
 
-1. Use Criterion for all in-process benchmarks, or keep filesystem and whole-process measurements
-   in a separate script so each harness can express its setup and cleanup clearly.
-2. Decide whether peak-memory measurements should be a documented manual step or a platform-specific
-   benchmark script.
-3. Decide whether benchmark results should be uploaded as CI artifacts after the baseline is stable.
+- Criterion's `perRunEnvWithCleanup` gives each file/evaluation measurement a fresh output directory
+  and removes it outside the timed action.
+- The CLI benchmark is a separate Python script. It can invoke `stack exec -- setdown` or a supplied
+  executable path; the default includes Stack startup in the measured wall time.
+- Peak resident memory remains a documented, platform-specific manual measurement.
+- CI artifact upload and automated regression thresholds remain deferred until results have a
+  stable runner and a useful baseline.
