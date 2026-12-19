@@ -4,10 +4,12 @@ Uploaders: Robert Massaioli <setdown@rmdir.app>
 Priority: optional
 Section: haskell
 Rules-Requires-Root: no
-Build-Depends: debhelper (>= 10),
+Build-Depends: alex,
+ debhelper (>= 10),
  haskell-devscripts-minimal | haskell-devscripts (>= 0.13),
  cdbs,
  ghc,
+ happy,
  libghc-async-dev (>= 2.2),
  libghc-async-dev (<< 3),
  libghc-split-dev (>= 0.2),
