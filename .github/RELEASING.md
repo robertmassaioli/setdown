@@ -33,8 +33,8 @@ not written to the repository or printed in logs.
 ## Publish a release
 
 Update `setdown.cabal` and commit and push the new version. Create and publish
-a GitHub Release using the matching tag, such as `v0.2.2.0` for
-`setdown.cabal` version `0.2.2.0`. The workflow stops if the tag and package
-version differ, and publishes the package directly to Hackage after the build
-and tests pass. Published Hackage versions cannot be replaced, so use the
-GitHub environment approval option if you want a manual gate.
+a GitHub Release using the matching `v<version>` tag. The workflow stops if
+the tag and package version differ, and publishes the package directly to
+Hackage after the build and tests pass. Published Hackage versions cannot be
+replaced, so use the GitHub environment approval option if you want a manual
+gate.

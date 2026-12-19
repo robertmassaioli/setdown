@@ -1,3 +1,10 @@
+haskell-setdown (0.2.2.0-1) UNRELEASED; urgency=medium
+
+  * Fix --version output and add performance benchmarks.
+  * Automate GitHub Release and Hackage publishing.
+
+ -- Robert Massaioli <setdown@rmdir.app>  Sat, 19 Dec 2026 17:53:51 +1100
+
 haskell-setdown (0.2.1.0-1) UNRELEASED; urgency=low
 
   * Initial release. (Closes: #1144494)
