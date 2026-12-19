@@ -1,0 +1,132 @@
+name: Publish to Hackage
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing stable GitHub Release tag to publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hackage-${{ github.event.release.tag_name || inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Verify release and build source package
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out the released tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag }}
+
+      - name: Set up Haskell
+        uses: haskell-actions/setup@v2
+        with:
+          enable-stack: true
+          stack-version: latest
+
+      - name: Match release tag to package version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          IS_PRERELEASE: ${{ github.event_name == 'release' && github.event.release.prerelease || false }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            echo "::error::Pre-releases are not published to Hackage by this workflow."
+            exit 1
+          fi
+          published_tag=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')
+          if [[ "$published_tag" != "$RELEASE_TAG" ]]; then
+            echo "::error::'$RELEASE_TAG' is not a published stable GitHub Release."
+            exit 1
+          fi
+          version=$(awk '$1 == "version:" { print $2; exit }' setdown.cabal)
+          expected_tag="v${version}"
+          if [[ "$RELEASE_TAG" != "$expected_tag" ]]; then
+            echo "::error::GitHub release tag '$RELEASE_TAG' must be '$expected_tag' to match setdown.cabal ($version)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build package and benchmarks
+        run: stack build --test --bench --no-run-tests --no-run-benchmarks
+
+      - name: Run tests
+        run: stack test
+
+      - name: Create source distribution
+        run: cabal sdist
+
+      - name: Verify source distribution version
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="dist-newstyle/sdist/setdown-${PACKAGE_VERSION}.tar.gz"
+          test -f "$archive"
+          archive_version=$(tar -xOzf "$archive" "setdown-${PACKAGE_VERSION}/setdown.cabal" | awk '$1 == "version:" { print $2; exit }')
+          if [[ "$archive_version" != "$PACKAGE_VERSION" ]]; then
+            echo "::error::Source archive version '$archive_version' does not match release version '$PACKAGE_VERSION'."
+            exit 1
+          fi
+
+      - name: Save source distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: setdown-sdist-${{ steps.version.outputs.version }}
+          path: dist-newstyle/sdist/setdown-${{ steps.version.outputs.version }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish verified package to Hackage
+    needs: package
+    runs-on: ubuntu-latest
+    environment:
+      name: hackage
+      url: https://hackage.haskell.org/package/setdown-${{ needs.package.outputs.version }}
+    steps:
+      - name: Set up Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          cabal-version: latest
+          cabal-update: false
+
+      - name: Download source distribution
+        uses: actions/download-artifact@v4
+        with:
+          name: setdown-sdist-${{ needs.package.outputs.version }}
+          path: dist
+
+      - name: Publish matching version to Hackage
+        env:
+          HACKAGE_TOKEN: ${{ secrets.HACKAGE_TOKEN }}
+          PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${HACKAGE_TOKEN:-}" ]]; then
+            echo "::error::Missing HACKAGE_TOKEN environment secret. Add it to the GitHub 'hackage' environment."
+            exit 1
+          fi
+          archive="dist/setdown-${PACKAGE_VERSION}.tar.gz"
+          test -f "$archive"
+          config="$RUNNER_TEMP/cabal-config"
+          umask 077
+          trap 'rm -f "$config"' EXIT
+          cabal --config-file="$config" user-config init
+          sed -i 's|url: http://hackage.haskell.org/|url: https://hackage.haskell.org/|' "$config"
+          printf 'token: %s\n' "$HACKAGE_TOKEN" >> "$config"
+          chmod 600 "$config"
+          cabal --config-file="$config" upload --publish "$archive"
